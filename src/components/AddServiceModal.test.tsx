@@ -1,93 +1,81 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AddServiceModal } from './AddServiceModal';
+import { AddServiceForm } from './AddServiceForm';
 
-describe('AddServiceModal', () => {
+describe('AddServiceForm', () => {
   it('renders name and url inputs', () => {
-    render(<AddServiceModal onAdd={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getByPlaceholderText('My API')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('https://example.com')).toBeInTheDocument();
+    render(<AddServiceForm onAdd={vi.fn()} />);
+    expect(screen.getByPlaceholderText('Service name')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Health endpoint URL')).toBeInTheDocument();
   });
 
-  it('auto-focuses the name input', () => {
-    render(<AddServiceModal onAdd={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getByPlaceholderText('My API')).toHaveFocus();
+  it('renders the Add Service button', () => {
+    render(<AddServiceForm onAdd={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Add Service' })).toBeInTheDocument();
   });
 
   it('shows error when name is empty', async () => {
-    render(<AddServiceModal onAdd={vi.fn()} onClose={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: /^add service$/i }));
-    expect(screen.getByText(/name is required/i)).toBeInTheDocument();
+    render(<AddServiceForm onAdd={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add Service' }));
+    expect(screen.getByText('Name is required')).toBeInTheDocument();
   });
 
   it('shows error when url is empty', async () => {
-    render(<AddServiceModal onAdd={vi.fn()} onClose={vi.fn()} />);
-    await userEvent.type(screen.getByPlaceholderText('My API'), 'My Service');
-    await userEvent.click(screen.getByRole('button', { name: /^add service$/i }));
-    expect(screen.getByText(/url is required/i)).toBeInTheDocument();
+    render(<AddServiceForm onAdd={vi.fn()} />);
+    await userEvent.type(screen.getByPlaceholderText('Service name'), 'My Service');
+    await userEvent.click(screen.getByRole('button', { name: 'Add Service' }));
+    expect(screen.getByText('URL is required')).toBeInTheDocument();
   });
 
-  it('shows error when url is invalid', async () => {
-    render(<AddServiceModal onAdd={vi.fn()} onClose={vi.fn()} />);
-    await userEvent.type(screen.getByPlaceholderText('My API'), 'My Service');
-    await userEvent.type(screen.getByPlaceholderText('https://example.com'), 'not-a-url');
-    await userEvent.click(screen.getByRole('button', { name: /^add service$/i }));
-    expect(screen.getByText(/valid url/i)).toBeInTheDocument();
+  it('shows error when url does not start with http:// or https://', async () => {
+    render(<AddServiceForm onAdd={vi.fn()} />);
+    await userEvent.type(screen.getByPlaceholderText('Service name'), 'My Service');
+    await userEvent.type(screen.getByPlaceholderText('Health endpoint URL'), 'not-a-url');
+    await userEvent.click(screen.getByRole('button', { name: 'Add Service' }));
+    expect(screen.getByText('Must be a valid URL')).toBeInTheDocument();
   });
 
-  it('clears error when user types in name field', async () => {
-    render(<AddServiceModal onAdd={vi.fn()} onClose={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: /^add service$/i }));
-    expect(screen.getByText(/name is required/i)).toBeInTheDocument();
-    await userEvent.type(screen.getByPlaceholderText('My API'), 'x');
-    expect(screen.queryByText(/name is required/i)).not.toBeInTheDocument();
+  it('clears name error when user starts typing in name field', async () => {
+    render(<AddServiceForm onAdd={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add Service' }));
+    expect(screen.getByText('Name is required')).toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText('Service name'), 'x');
+    expect(screen.queryByText('Name is required')).not.toBeInTheDocument();
   });
 
-  it('clears error when user types in url field', async () => {
-    render(<AddServiceModal onAdd={vi.fn()} onClose={vi.fn()} />);
-    await userEvent.type(screen.getByPlaceholderText('My API'), 'S');
-    await userEvent.click(screen.getByRole('button', { name: /^add service$/i }));
-    expect(screen.getByText(/url is required/i)).toBeInTheDocument();
-    await userEvent.type(screen.getByPlaceholderText('https://example.com'), 'x');
-    expect(screen.queryByText(/url is required/i)).not.toBeInTheDocument();
+  it('clears url error when user starts typing in url field', async () => {
+    render(<AddServiceForm onAdd={vi.fn()} />);
+    await userEvent.type(screen.getByPlaceholderText('Service name'), 'My Service');
+    await userEvent.click(screen.getByRole('button', { name: 'Add Service' }));
+    expect(screen.getByText('URL is required')).toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText('Health endpoint URL'), 'x');
+    expect(screen.queryByText('URL is required')).not.toBeInTheDocument();
   });
 
-  it('calls onAdd and onClose with valid inputs', async () => {
+  it('calls onAdd with name and url and clears fields on valid submit', async () => {
     const onAdd = vi.fn();
-    const onClose = vi.fn();
-    render(<AddServiceModal onAdd={onAdd} onClose={onClose} />);
-    await userEvent.type(screen.getByPlaceholderText('My API'), 'My Service');
-    await userEvent.type(screen.getByPlaceholderText('https://example.com'), 'https://example.com');
-    await userEvent.click(screen.getByRole('button', { name: /^add service$/i }));
+    render(<AddServiceForm onAdd={onAdd} />);
+    await userEvent.type(screen.getByPlaceholderText('Service name'), 'My Service');
+    await userEvent.type(screen.getByPlaceholderText('Health endpoint URL'), 'https://example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Add Service' }));
     expect(onAdd).toHaveBeenCalledWith('My Service', 'https://example.com');
-    expect(onClose).toHaveBeenCalledOnce();
+    expect(screen.getByPlaceholderText('Service name')).toHaveValue('');
+    expect(screen.getByPlaceholderText('Health endpoint URL')).toHaveValue('');
   });
 
-  it('calls onClose when cancel button is clicked', async () => {
-    const onClose = vi.fn();
-    render(<AddServiceModal onAdd={vi.fn()} onClose={onClose} />);
-    await userEvent.click(screen.getByRole('button', { name: /cancel/i }));
-    expect(onClose).toHaveBeenCalledOnce();
+  it('accepts http:// urls', async () => {
+    const onAdd = vi.fn();
+    render(<AddServiceForm onAdd={onAdd} />);
+    await userEvent.type(screen.getByPlaceholderText('Service name'), 'My Service');
+    await userEvent.type(screen.getByPlaceholderText('Health endpoint URL'), 'http://example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Add Service' }));
+    expect(onAdd).toHaveBeenCalledWith('My Service', 'http://example.com');
   });
 
-  it('calls onClose when backdrop is clicked', async () => {
-    const onClose = vi.fn();
-    render(<AddServiceModal onAdd={vi.fn()} onClose={onClose} />);
-    await userEvent.click(screen.getByRole('button', { name: /cancel/i }).closest('.modal-backdrop')!);
-    expect(onClose).toHaveBeenCalledOnce();
-  });
-
-  it('does not close when clicking inside the modal', async () => {
-    const onClose = vi.fn();
-    render(<AddServiceModal onAdd={vi.fn()} onClose={onClose} />);
-    await userEvent.click(screen.getByRole('button', { name: /cancel/i }).closest('.modal')!);
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('calls onClose when close (✕) button is clicked', async () => {
-    const onClose = vi.fn();
-    render(<AddServiceModal onAdd={vi.fn()} onClose={onClose} />);
-    await userEvent.click(screen.getByRole('button', { name: '✕' }));
-    expect(onClose).toHaveBeenCalledOnce();
+  it('shows both errors when both fields are empty', async () => {
+    render(<AddServiceForm onAdd={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add Service' }));
+    expect(screen.getByText('Name is required')).toBeInTheDocument();
+    expect(screen.getByText('URL is required')).toBeInTheDocument();
   });
 });

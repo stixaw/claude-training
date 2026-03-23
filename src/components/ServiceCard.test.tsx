@@ -1,98 +1,181 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ServiceCard } from './ServiceCard';
-import type { Service } from '../types';
+import type { Service, HealthCheck, Incident } from '../types';
 
 function makeService(overrides: Partial<Service> = {}): Service {
   return {
     id: 'svc-1',
     name: 'My Service',
     url: 'https://example.com',
-    status: 'up',
-    lastChecked: null,
-    responseTime: null,
+    status: 'unknown',
+    lastCheckedAt: null,
+    createdAt: new Date('2024-01-01'),
     ...overrides,
   };
 }
 
-describe('ServiceCard', () => {
-  it('renders name and url', () => {
-    render(<ServiceCard service={makeService()} onSelect={vi.fn()} onRemove={vi.fn()} onCheck={vi.fn()} />);
+function makeCheck(overrides: Partial<HealthCheck> = {}): HealthCheck {
+  return {
+    id: 'chk-1',
+    serviceId: 'svc-1',
+    status: 'healthy',
+    responseTime: 100,
+    checkedAt: new Date('2024-01-01T10:00:00'),
+    ...overrides,
+  };
+}
+
+function makeIncident(overrides: Partial<Incident> = {}): Incident {
+  return {
+    id: 'inc-1',
+    serviceId: 'svc-1',
+    title: 'Something broke',
+    severity: 'warning',
+    status: 'open',
+    createdAt: new Date('2024-01-01'),
+    resolvedAt: null,
+    ...overrides,
+  };
+}
+
+const defaultProps = {
+  service: makeService(),
+  healthChecks: [],
+  incidents: [],
+  isChecking: false,
+  isExpanded: false,
+  onToggleExpand: vi.fn(),
+  onRunCheck: vi.fn(),
+  onDelete: vi.fn(),
+  onAddIncident: vi.fn(),
+  onResolveIncident: vi.fn(),
+};
+
+describe('ServiceCard – collapsed', () => {
+  it('renders service name and url', () => {
+    render(<ServiceCard {...defaultProps} />);
     expect(screen.getByText('My Service')).toBeInTheDocument();
     expect(screen.getByText('https://example.com')).toBeInTheDocument();
   });
 
-  it('shows "up" badge for up status', () => {
-    render(<ServiceCard service={makeService({ status: 'up' })} onSelect={vi.fn()} onRemove={vi.fn()} onCheck={vi.fn()} />);
-    expect(screen.getByText('up')).toBeInTheDocument();
+  it('shows status text', () => {
+    render(<ServiceCard {...defaultProps} service={makeService({ status: 'healthy' })} />);
+    expect(screen.getByText('healthy')).toBeInTheDocument();
   });
 
-  it('shows "down" badge for down status', () => {
-    render(<ServiceCard service={makeService({ status: 'down' })} onSelect={vi.fn()} onRemove={vi.fn()} onCheck={vi.fn()} />);
-    expect(screen.getByText('down')).toBeInTheDocument();
+  it('shows each status value', () => {
+    for (const status of ['healthy', 'degraded', 'down', 'unknown'] as const) {
+      const { unmount } = render(<ServiceCard {...defaultProps} service={makeService({ status })} />);
+      expect(screen.getByText(status)).toBeInTheDocument();
+      unmount();
+    }
   });
 
-  it('shows "···" badge for pending status', () => {
-    render(<ServiceCard service={makeService({ status: 'pending' })} onSelect={vi.fn()} onRemove={vi.fn()} onCheck={vi.fn()} />);
-    expect(screen.getByText('···')).toBeInTheDocument();
+  it('shows "Never checked" when lastCheckedAt is null', () => {
+    render(<ServiceCard {...defaultProps} service={makeService({ lastCheckedAt: null })} />);
+    expect(screen.getByText(/Never checked/)).toBeInTheDocument();
   });
 
-  it('shows "Never" when lastChecked is null', () => {
-    render(<ServiceCard service={makeService({ lastChecked: null })} onSelect={vi.fn()} onRemove={vi.fn()} onCheck={vi.fn()} />);
-    expect(screen.getByText('Never')).toBeInTheDocument();
+  it('shows relative time when lastCheckedAt is set', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2024-01-01T10:05:00'));
+    render(<ServiceCard {...defaultProps} service={makeService({ lastCheckedAt: new Date('2024-01-01T10:00:00') })} />);
+    expect(screen.getByText(/Checked 5m ago/)).toBeInTheDocument();
+    vi.useRealTimers();
   });
 
-  it('shows seconds ago for recent check', () => {
-    const ts = Date.now() - 10_000;
-    render(<ServiceCard service={makeService({ lastChecked: ts })} onSelect={vi.fn()} onRemove={vi.fn()} onCheck={vi.fn()} />);
-    expect(screen.getByText('10s ago')).toBeInTheDocument();
+  it('shows response time from most recent health check', () => {
+    render(<ServiceCard {...defaultProps} healthChecks={[makeCheck({ responseTime: 250 })]} />);
+    expect(screen.getByText(/250ms/)).toBeInTheDocument();
   });
 
-  it('shows minutes ago for check within the last hour', () => {
-    const ts = Date.now() - 5 * 60_000;
-    render(<ServiceCard service={makeService({ lastChecked: ts })} onSelect={vi.fn()} onRemove={vi.fn()} onCheck={vi.fn()} />);
-    expect(screen.getByText('5m ago')).toBeInTheDocument();
-  });
-
-  it('shows locale time for check older than 1 hour', () => {
-    const ts = Date.now() - 2 * 3_600_000;
-    render(<ServiceCard service={makeService({ lastChecked: ts })} onSelect={vi.fn()} onRemove={vi.fn()} onCheck={vi.fn()} />);
-    const expected = new Date(ts).toLocaleTimeString();
-    expect(screen.getByText(expected)).toBeInTheDocument();
-  });
-
-  it('shows response time when provided', () => {
-    render(<ServiceCard service={makeService({ responseTime: 123 })} onSelect={vi.fn()} onRemove={vi.fn()} onCheck={vi.fn()} />);
-    expect(screen.getByText('123ms')).toBeInTheDocument();
-  });
-
-  it('hides response time when null', () => {
-    render(<ServiceCard service={makeService({ responseTime: null })} onSelect={vi.fn()} onRemove={vi.fn()} onCheck={vi.fn()} />);
+  it('omits response time when no checks exist', () => {
+    render(<ServiceCard {...defaultProps} healthChecks={[]} />);
     expect(screen.queryByText(/ms/)).not.toBeInTheDocument();
   });
 
-  it('calls onSelect when card is clicked', async () => {
-    const onSelect = vi.fn();
-    render(<ServiceCard service={makeService()} onSelect={onSelect} onRemove={vi.fn()} onCheck={vi.fn()} />);
+  it('shows most recent check response time when older check comes first', () => {
+    const checks = [
+      makeCheck({ id: 'old', responseTime: 50, checkedAt: new Date('2024-01-01T09:00:00') }),
+      makeCheck({ id: 'new', responseTime: 999, checkedAt: new Date('2024-01-01T10:00:00') }),
+    ];
+    render(<ServiceCard {...defaultProps} healthChecks={checks} />);
+    expect(screen.getByText(/999ms/)).toBeInTheDocument();
+  });
+
+  it('shows most recent check response time when newer check comes first', () => {
+    const checks = [
+      makeCheck({ id: 'new', responseTime: 999, checkedAt: new Date('2024-01-01T10:00:00') }),
+      makeCheck({ id: 'old', responseTime: 50, checkedAt: new Date('2024-01-01T09:00:00') }),
+    ];
+    render(<ServiceCard {...defaultProps} healthChecks={checks} />);
+    expect(screen.getByText(/999ms/)).toBeInTheDocument();
+  });
+
+  it('shows collapsed chevron ▶ when not expanded', () => {
+    render(<ServiceCard {...defaultProps} isExpanded={false} />);
+    expect(screen.getByText('▶')).toBeInTheDocument();
+  });
+
+  it('shows expanded chevron ▼ when expanded', () => {
+    render(<ServiceCard {...defaultProps} isExpanded={true} />);
+    expect(screen.getByText('▼')).toBeInTheDocument();
+  });
+
+  it('shows Run Check button when not checking', () => {
+    render(<ServiceCard {...defaultProps} isChecking={false} />);
+    expect(screen.getByRole('button', { name: 'Run Check' })).toBeInTheDocument();
+  });
+
+  it('shows Checking... button when isChecking', () => {
+    render(<ServiceCard {...defaultProps} isChecking={true} />);
+    expect(screen.getByRole('button', { name: 'Checking...' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Checking...' })).toBeDisabled();
+  });
+
+  it('calls onToggleExpand when card body is clicked', async () => {
+    const onToggleExpand = vi.fn();
+    render(<ServiceCard {...defaultProps} onToggleExpand={onToggleExpand} />);
     await userEvent.click(screen.getByText('My Service'));
-    expect(onSelect).toHaveBeenCalledWith('svc-1');
+    expect(onToggleExpand).toHaveBeenCalledOnce();
   });
 
-  it('calls onCheck when "Check now" is clicked without bubbling to onSelect', async () => {
-    const onCheck = vi.fn();
-    const onSelect = vi.fn();
-    render(<ServiceCard service={makeService()} onSelect={onSelect} onRemove={vi.fn()} onCheck={onCheck} />);
-    await userEvent.click(screen.getByRole('button', { name: /check now/i }));
-    expect(onCheck).toHaveBeenCalledWith('svc-1');
-    expect(onSelect).not.toHaveBeenCalled();
+  it('calls onRunCheck when Run Check is clicked without triggering onToggleExpand', async () => {
+    const onRunCheck = vi.fn();
+    const onToggleExpand = vi.fn();
+    render(<ServiceCard {...defaultProps} onRunCheck={onRunCheck} onToggleExpand={onToggleExpand} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Run Check' }));
+    expect(onRunCheck).toHaveBeenCalledOnce();
+    expect(onToggleExpand).not.toHaveBeenCalled();
+  });
+});
+
+describe('ServiceCard – expanded', () => {
+  it('shows Delete Service button when expanded', () => {
+    render(<ServiceCard {...defaultProps} isExpanded={true} />);
+    expect(screen.getByRole('button', { name: 'Delete Service' })).toBeInTheDocument();
   });
 
-  it('calls onRemove when "Remove" is clicked without bubbling to onSelect', async () => {
-    const onRemove = vi.fn();
-    const onSelect = vi.fn();
-    render(<ServiceCard service={makeService()} onSelect={onSelect} onRemove={onRemove} onCheck={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: /remove/i }));
-    expect(onRemove).toHaveBeenCalledWith('svc-1');
-    expect(onSelect).not.toHaveBeenCalled();
+  it('calls onDelete when Delete Service is clicked', async () => {
+    const onDelete = vi.fn();
+    render(<ServiceCard {...defaultProps} isExpanded={true} onDelete={onDelete} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Service' }));
+    expect(onDelete).toHaveBeenCalledOnce();
+  });
+
+  it('shows incidents section when expanded', () => {
+    render(<ServiceCard {...defaultProps} isExpanded={true} incidents={[makeIncident()]} />);
+    expect(screen.getByText('Something broke')).toBeInTheDocument();
+  });
+
+  it('shows health check timeline when expanded', () => {
+    render(<ServiceCard {...defaultProps} isExpanded={true} />);
+    expect(screen.getByText('Recent Checks')).toBeInTheDocument();
+  });
+
+  it('does not show expanded content when collapsed', () => {
+    render(<ServiceCard {...defaultProps} isExpanded={false} />);
+    expect(screen.queryByRole('button', { name: 'Delete Service' })).not.toBeInTheDocument();
   });
 });

@@ -24,5 +24,10 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": [
+    "src/hooks",
+    "src/components/HistoryPanel.tsx",
+    "src/components/AddServiceModal.tsx"
+  ]
 }

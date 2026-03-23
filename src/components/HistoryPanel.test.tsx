@@ -1,112 +1,139 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { HistoryPanel } from './HistoryPanel';
-import type { Service, HealthCheckEntry } from '../types';
+import { IncidentList } from './IncidentList';
+import type { Incident } from '../types';
 
-const service: Service = {
-  id: 'svc-1',
-  name: 'My API',
-  url: 'https://example.com',
-  status: 'up',
-  lastChecked: null,
-  responseTime: null,
-};
-
-function makeEntry(overrides: Partial<HealthCheckEntry> = {}): HealthCheckEntry {
+function makeIncident(overrides: Partial<Incident> = {}): Incident {
   return {
     id: crypto.randomUUID(),
     serviceId: 'svc-1',
-    timestamp: Date.now(),
-    status: 'up',
-    responseTime: 100,
+    title: 'Test incident',
+    severity: 'warning',
+    status: 'open',
+    createdAt: new Date('2024-01-01'),
+    resolvedAt: null,
     ...overrides,
   };
 }
 
-describe('HistoryPanel', () => {
-  it('renders service name and url', () => {
-    render(<HistoryPanel service={service} history={[]} onClose={vi.fn()} />);
-    expect(screen.getByText('My API')).toBeInTheDocument();
-    expect(screen.getByText('https://example.com')).toBeInTheDocument();
+describe('IncidentList', () => {
+  it('shows "No incidents recorded" when list is empty', () => {
+    render(<IncidentList incidents={[]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    expect(screen.getByText('No incidents recorded')).toBeInTheDocument();
   });
 
-  it('calls onClose when close button is clicked', async () => {
-    const onClose = vi.fn();
-    render(<HistoryPanel service={service} history={[]} onClose={onClose} />);
-    await userEvent.click(screen.getByRole('button', { name: '✕' }));
-    expect(onClose).toHaveBeenCalledOnce();
+  it('renders the Add Incident button', () => {
+    render(<IncidentList incidents={[]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Add Incident' })).toBeInTheDocument();
   });
 
-  it('shows "No checks yet." when history is empty', () => {
-    render(<HistoryPanel service={service} history={[]} onClose={vi.fn()} />);
-    expect(screen.getByText('No checks yet.')).toBeInTheDocument();
+  it('toggles form open when Add Incident is clicked', async () => {
+    render(<IncidentList incidents={[]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add Incident' }));
+    expect(screen.getByPlaceholderText('Incident title')).toBeInTheDocument();
   });
 
-  it('does not show uptime bar when history is empty', () => {
-    render(<HistoryPanel service={service} history={[]} onClose={vi.fn()} />);
-    expect(screen.queryByText('Uptime')).not.toBeInTheDocument();
+  it('shows Create Incident and Cancel buttons in form', async () => {
+    render(<IncidentList incidents={[]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add Incident' }));
+    expect(screen.getByRole('button', { name: 'Create Incident' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 
-  it('shows uptime bar when history has entries', () => {
-    render(<HistoryPanel service={service} history={[makeEntry()]} onClose={vi.fn()} />);
-    expect(screen.getByText('Uptime')).toBeInTheDocument();
+  it('shows title error when submitting empty title', async () => {
+    render(<IncidentList incidents={[]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add Incident' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create Incident' }));
+    expect(screen.getByText('Title is required')).toBeInTheDocument();
   });
 
-  it('uses text-up class for 100% uptime', () => {
-    const history = [makeEntry({ status: 'up' })];
-    render(<HistoryPanel service={service} history={history} onClose={vi.fn()} />);
-    expect(screen.getByText('100%')).toHaveClass('text-up');
+  it('clears title error when user types in title field', async () => {
+    render(<IncidentList incidents={[]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add Incident' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create Incident' }));
+    expect(screen.getByText('Title is required')).toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText('Incident title'), 'x');
+    expect(screen.queryByText('Title is required')).not.toBeInTheDocument();
   });
 
-  it('uses text-pending class for 80–99% uptime', () => {
-    const history = [
-      ...Array(8).fill(null).map(() => makeEntry({ status: 'up' })),
-      makeEntry({ status: 'down' }),
-      makeEntry({ status: 'down' }),
-    ];
-    render(<HistoryPanel service={service} history={history} onClose={vi.fn()} />);
-    expect(screen.getByText('80%')).toHaveClass('text-pending');
+  it('calls onAddIncident and closes form on valid submit', async () => {
+    const onAddIncident = vi.fn();
+    render(<IncidentList incidents={[]} onAddIncident={onAddIncident} onResolveIncident={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add Incident' }));
+    await userEvent.type(screen.getByPlaceholderText('Incident title'), 'DB down');
+    await userEvent.click(screen.getByRole('button', { name: 'Create Incident' }));
+    expect(onAddIncident).toHaveBeenCalledWith('DB down', 'warning');
+    expect(screen.queryByPlaceholderText('Incident title')).not.toBeInTheDocument();
   });
 
-  it('uses text-down class for below 80% uptime', () => {
-    const history = [
-      makeEntry({ status: 'up' }),
-      ...Array(4).fill(null).map(() => makeEntry({ status: 'down' })),
-    ];
-    render(<HistoryPanel service={service} history={history} onClose={vi.fn()} />);
-    expect(screen.getByText('20%')).toHaveClass('text-down');
+  it('allows selecting severity before submitting', async () => {
+    const onAddIncident = vi.fn();
+    render(<IncidentList incidents={[]} onAddIncident={onAddIncident} onResolveIncident={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add Incident' }));
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'critical');
+    await userEvent.type(screen.getByPlaceholderText('Incident title'), 'Major outage');
+    await userEvent.click(screen.getByRole('button', { name: 'Create Incident' }));
+    expect(onAddIncident).toHaveBeenCalledWith('Major outage', 'critical');
   });
 
-  it('shows response time when present', () => {
-    const history = [makeEntry({ responseTime: 42 })];
-    render(<HistoryPanel service={service} history={history} onClose={vi.fn()} />);
-    expect(screen.getByText('42ms')).toBeInTheDocument();
+  it('closes form when Cancel is clicked', async () => {
+    render(<IncidentList incidents={[]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add Incident' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByPlaceholderText('Incident title')).not.toBeInTheDocument();
   });
 
-  it('hides response time when null', () => {
-    const history = [makeEntry({ responseTime: null })];
-    render(<HistoryPanel service={service} history={history} onClose={vi.fn()} />);
-    expect(screen.queryByText(/ms/)).not.toBeInTheDocument();
+  it('renders incident title and severity badge', () => {
+    const incident = makeIncident({ title: 'DB down', severity: 'critical' });
+    render(<IncidentList incidents={[incident]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    expect(screen.getByText('DB down')).toBeInTheDocument();
+    expect(screen.getByText('Critical')).toBeInTheDocument();
   });
 
-  it('renders sparkline entries', () => {
-    const history = [makeEntry({ status: 'up' }), makeEntry({ status: 'down' })];
-    const { container } = render(<HistoryPanel service={service} history={history} onClose={vi.fn()} />);
-    expect(container.querySelectorAll('.spark--up')).toHaveLength(1);
-    expect(container.querySelectorAll('.spark--down')).toHaveLength(1);
+  it('renders warning and info severity badges', () => {
+    const warning = makeIncident({ id: '1', severity: 'warning' });
+    const info = makeIncident({ id: '2', severity: 'info' });
+    render(<IncidentList incidents={[warning, info]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    expect(screen.getByText('Warning')).toBeInTheDocument();
+    expect(screen.getByText('Info')).toBeInTheDocument();
   });
 
-  it('sparkline shows at most 40 entries', () => {
-    const history = Array(50).fill(null).map(() => makeEntry());
-    const { container } = render(<HistoryPanel service={service} history={history} onClose={vi.fn()} />);
-    expect(container.querySelectorAll('.spark').length).toBeLessThanOrEqual(40);
+  it('renders status badge', () => {
+    const incident = makeIncident({ status: 'investigating' });
+    render(<IncidentList incidents={[incident]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    expect(screen.getByText('Investigating')).toBeInTheDocument();
   });
 
-  it('renders history entries with formatted date and time', () => {
-    const ts = new Date('2024-06-15T14:30:00').getTime();
-    const history = [makeEntry({ timestamp: ts })];
-    render(<HistoryPanel service={service} history={history} onClose={vi.fn()} />);
-    const expectedDate = new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
-    expect(screen.getByText(expectedDate)).toBeInTheDocument();
+  it('renders resolved status badge', () => {
+    const incident = makeIncident({ status: 'resolved', resolvedAt: new Date() });
+    render(<IncidentList incidents={[incident]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    expect(screen.getByText('Resolved')).toBeInTheDocument();
+  });
+
+  it('shows Resolve button for open incidents', () => {
+    const incident = makeIncident({ status: 'open' });
+    render(<IncidentList incidents={[incident]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Resolve' })).toBeInTheDocument();
+  });
+
+  it('hides Resolve button for resolved incidents', () => {
+    const incident = makeIncident({ status: 'resolved', resolvedAt: new Date() });
+    render(<IncidentList incidents={[incident]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Resolve' })).not.toBeInTheDocument();
+  });
+
+  it('calls onResolveIncident when Resolve is clicked', async () => {
+    const onResolveIncident = vi.fn();
+    const incident = makeIncident({ id: 'inc-1', status: 'open' });
+    render(<IncidentList incidents={[incident]} onAddIncident={vi.fn()} onResolveIncident={onResolveIncident} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Resolve' }));
+    expect(onResolveIncident).toHaveBeenCalledWith('inc-1');
+  });
+
+  it('applies line-through style for resolved incident title', () => {
+    const incident = makeIncident({ status: 'resolved', resolvedAt: new Date() });
+    render(<IncidentList incidents={[incident]} onAddIncident={vi.fn()} onResolveIncident={vi.fn()} />);
+    const title = screen.getByText('Test incident');
+    expect(title).toHaveStyle({ textDecoration: 'line-through' });
   });
 });

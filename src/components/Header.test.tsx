@@ -8,60 +8,48 @@ function makeService(overrides: Partial<Service> = {}): Service {
     id: '1',
     name: 'Test',
     url: 'https://example.com',
-    status: 'up',
-    lastChecked: null,
-    responseTime: null,
+    status: 'healthy',
+    lastCheckedAt: null,
+    createdAt: new Date(),
     ...overrides,
   };
 }
 
 describe('Header', () => {
-  it('renders brand name', () => {
-    render(<Header services={[]} onCheckAll={vi.fn()} onAddService={vi.fn()} />);
-    expect(screen.getByText('Health Monitor')).toBeInTheDocument();
+  it('renders the app title', () => {
+    render(<Header services={[]} onCheckAll={vi.fn()} isCheckingAll={false} />);
+    expect(screen.getByText('PDE Service Monitor')).toBeInTheDocument();
   });
 
-  it('shows no stats or refresh button when no services', () => {
-    render(<Header services={[]} onCheckAll={vi.fn()} onAddService={vi.fn()} />);
-    expect(screen.queryByText(/up/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /refresh all/i })).not.toBeInTheDocument();
+  it('shows service count badge', () => {
+    render(<Header services={[makeService(), makeService({ id: '2' })]} onCheckAll={vi.fn()} isCheckingAll={false} />);
+    expect(screen.getByText('2 services')).toBeInTheDocument();
   });
 
-  it('shows up/down counts when services exist', () => {
-    const services = [makeService({ status: 'up' }), makeService({ id: '2', status: 'down' })];
-    render(<Header services={services} onCheckAll={vi.fn()} onAddService={vi.fn()} />);
-    expect(screen.getByText('1 up')).toBeInTheDocument();
-    expect(screen.getByText('1 down')).toBeInTheDocument();
+  it('shows 0 services when empty', () => {
+    render(<Header services={[]} onCheckAll={vi.fn()} isCheckingAll={false} />);
+    expect(screen.getByText('0 services')).toBeInTheDocument();
   });
 
-  it('shows pending count when services are pending', () => {
-    const services = [makeService({ status: 'pending' })];
-    render(<Header services={services} onCheckAll={vi.fn()} onAddService={vi.fn()} />);
-    expect(screen.getByText(/checking/i)).toBeInTheDocument();
+  it('renders Check All button', () => {
+    render(<Header services={[]} onCheckAll={vi.fn()} isCheckingAll={false} />);
+    expect(screen.getByRole('button', { name: 'Check All' })).toBeInTheDocument();
   });
 
-  it('hides pending stat when no services are pending', () => {
-    const services = [makeService({ status: 'up' })];
-    render(<Header services={services} onCheckAll={vi.fn()} onAddService={vi.fn()} />);
-    expect(screen.queryByText(/checking/i)).not.toBeInTheDocument();
-  });
-
-  it('shows refresh all button when services exist', () => {
-    render(<Header services={[makeService()]} onCheckAll={vi.fn()} onAddService={vi.fn()} />);
-    expect(screen.getByRole('button', { name: /refresh all/i })).toBeInTheDocument();
-  });
-
-  it('calls onCheckAll when refresh all is clicked', async () => {
+  it('calls onCheckAll when Check All is clicked', async () => {
     const onCheckAll = vi.fn();
-    render(<Header services={[makeService()]} onCheckAll={onCheckAll} onAddService={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: /refresh all/i }));
+    render(<Header services={[]} onCheckAll={onCheckAll} isCheckingAll={false} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Check All' }));
     expect(onCheckAll).toHaveBeenCalledOnce();
   });
 
-  it('calls onAddService when add service is clicked', async () => {
-    const onAddService = vi.fn();
-    render(<Header services={[]} onCheckAll={vi.fn()} onAddService={onAddService} />);
-    await userEvent.click(screen.getByRole('button', { name: /add service/i }));
-    expect(onAddService).toHaveBeenCalledOnce();
+  it('disables Check All button when isCheckingAll is true', () => {
+    render(<Header services={[]} onCheckAll={vi.fn()} isCheckingAll={true} />);
+    expect(screen.getByRole('button', { name: 'Check All' })).toBeDisabled();
+  });
+
+  it('enables Check All button when isCheckingAll is false', () => {
+    render(<Header services={[]} onCheckAll={vi.fn()} isCheckingAll={false} />);
+    expect(screen.getByRole('button', { name: 'Check All' })).not.toBeDisabled();
   });
 });
